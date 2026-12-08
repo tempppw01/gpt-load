@@ -19,12 +19,15 @@ const { t } = useI18n()
 const messages = useMessages()
 const { version, versionLoading, checkState, update, checkForUpdate, canCheckUpdate } =
   useSystemStatus()
-const versionLabel = computed(() =>
+const fullVersionLabel = computed(() =>
   version.value
     ? version.value.startsWith('v')
       ? version.value
       : `v${version.value}`
     : t(versionLoading.value ? 'system.loadingVersion' : 'system.versionUnavailable'),
+)
+const versionLabel = computed(() =>
+  /^v?dev(?:[-.]|$)/i.test(fullVersionLabel.value) ? 'dev' : fullVersionLabel.value,
 )
 const updateLabel = computed(() =>
   update.value ? t('system.updateAvailable', { version: update.value.version }) : '',
@@ -50,7 +53,7 @@ async function handleCheckForUpdate(): Promise<void> {
   <div class="modern-system-status" :class="{ 'is-compact': collapsed }">
     <div class="modern-version-row">
       <AppTooltip
-        :label="t('system.currentVersion', { version: versionLabel })"
+        :label="t('system.currentVersion', { version: fullVersionLabel })"
         :disabled="!collapsed"
         side="right"
       >
