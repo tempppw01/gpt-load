@@ -166,51 +166,89 @@ func (a *App) Start() error {
 		return fmt.Errorf("application is already started")
 	}
 	logrus.WithField("event", "startup.begin").Info("application startup started")
+	startupStartedAt := time.Now()
 	if err := i18n.Init(); err != nil {
 		return a.startupFailure("i18n", fmt.Errorf("initialize i18n: %w", err))
 	}
+	logStartupStageStart("migration", startupStartedAt)
 	if err := storage.AutoMigrate(a.db); err != nil {
 		return a.startupFailure("migration", err)
 	}
-	logrus.WithField("event", "startup.database_migrate").Info("database migration completed")
+	logStartupStageComplete("migration", startupStartedAt)
+	logrus.WithFields(logrus.Fields{
+		"event":       "startup.database_migrate",
+		"duration_ms": time.Since(startupStartedAt).Milliseconds(),
+		"total_ms":    time.Since(startupStartedAt).Milliseconds(),
+	}).Info("database migration completed")
+	stageStartedAt := time.Now()
+	logStartupStageStart("bootstrap", startupStartedAt)
 	if err := a.startupBootstrap.EnsureInitialState(context.Background()); err != nil {
 		return a.startupFailure("bootstrap", fmt.Errorf("bootstrap initial state: %w", err))
 	}
-	logrus.WithField("event", "startup.bootstrap_complete").Info("initial control state ensured")
+	logStartupStageComplete("bootstrap", stageStartedAt)
+	logrus.WithFields(logrus.Fields{
+		"event":       "startup.bootstrap_complete",
+		"duration_ms": time.Since(stageStartedAt).Milliseconds(),
+	}).Info("initial control state ensured")
+	stageStartedAt = time.Now()
+	logStartupStageStart("runtime_state", startupStartedAt)
 	if err := a.runtimeState.Load(context.Background()); err != nil {
 		return a.startupFailure("runtime_state", fmt.Errorf("load runtime state: %w", err))
 	}
-	logrus.WithField("event", "startup.runtime_state_loaded").Info("runtime state loaded")
+	logStartupStageComplete("runtime_state", stageStartedAt)
+	logrus.WithFields(logrus.Fields{
+		"event":       "startup.runtime_state_loaded",
+		"duration_ms": time.Since(stageStartedAt).Milliseconds(),
+	}).Info("runtime state loaded")
 	if a.startupRecovery != nil {
+		stageStartedAt = time.Now()
+		logStartupStageStart("recovery", startupStartedAt)
 		if err := a.startupRecovery.DrainCommittedOperations(context.Background()); err != nil {
 			return a.startupFailure("recovery", fmt.Errorf("recover committed control operations: %w", err))
 		}
-		logrus.WithField("event", "startup.operation_recovery").Info("committed control operations recovered")
+		logStartupStageComplete("recovery", stageStartedAt)
+		logrus.WithFields(logrus.Fields{
+			"event":       "startup.operation_recovery",
+			"duration_ms": time.Since(stageStartedAt).Milliseconds(),
+		}).Info("committed control operations recovered")
 	}
 	if a.runtimeCheckpoint != nil {
+		stageStartedAt = time.Now()
+		logStartupStageStart("checkpoint_restore", startupStartedAt)
 		if err := a.runtimeCheckpoint.Restore(context.Background()); err != nil {
 			logrus.WithError(err).WithField("event", "startup.checkpoint_restore").Warn(
 				"runtime state checkpoint restore failed; continuing with database-backed state",
 			)
 		} else {
-			logrus.WithField("event", "startup.checkpoint_restore").Info("runtime state checkpoint checked")
+			logrus.WithFields(logrus.Fields{
+				"event":       "startup.checkpoint_restore",
+				"duration_ms": time.Since(stageStartedAt).Milliseconds(),
+			}).Info("runtime state checkpoint checked")
 		}
 	}
 	if a.executionRuntime != nil {
+		stageStartedAt = time.Now()
+		logStartupStageStart("execution_runtime", startupStartedAt)
 		if err := a.executionRuntime.Start(context.Background()); err != nil {
 			return a.startupFailure("execution_runtime", fmt.Errorf("start execution runtime: %w", err))
 		}
-		logrus.WithField("event", "startup.execution_runtime_start").Info("execution runtime started")
+		logrus.WithFields(logrus.Fields{
+			"event":       "startup.execution_runtime_start",
+			"duration_ms": time.Since(stageStartedAt).Milliseconds(),
+		}).Info("execution runtime started")
 	}
 
 	address := net.JoinHostPort(a.config.Server.Host, strconv.Itoa(a.config.Server.Port))
+	stageStartedAt = time.Now()
+	logStartupStageStart("listen", startupStartedAt)
 	listener, err := a.listen("tcp", address)
 	if err != nil {
 		return a.startupFailure("listen", fmt.Errorf("listen on %s: %w", address, err))
 	}
 	logrus.WithFields(logrus.Fields{
-		"event":   "startup.server_listen",
-		"address": listener.Addr().String(),
+		"event":       "startup.server_listen",
+		"address":     listener.Addr().String(),
+		"duration_ms": time.Since(stageStartedAt).Milliseconds(),
 	}).Info("HTTP listener bound")
 	if a.requestLogs == nil {
 		closeErr := listener.Close()
@@ -255,9 +293,10 @@ func (a *App) Start() error {
 	}()
 
 	logrus.WithFields(logrus.Fields{
-		"event":   "startup.ready",
-		"address": listener.Addr().String(),
-		"version": version.Version,
+		"event":       "startup.ready",
+		"address":     listener.Addr().String(),
+		"version":     version.Version,
+		"duration_ms": time.Since(startupStartedAt).Milliseconds(),
 	}).Info("GPT-Load 2.0 server started")
 	return nil
 }
@@ -416,6 +455,22 @@ func (a *App) startupFailure(stage string, err error) error {
 		"stage": stage,
 	}).WithError(err).Error("application startup failed")
 	return err
+}
+
+func logStartupStageStart(stage string, startupStartedAt time.Time) {
+	logrus.WithFields(logrus.Fields{
+		"event":      "startup.stage_started",
+		"stage":      stage,
+		"elapsed_ms": time.Since(startupStartedAt).Milliseconds(),
+	}).Info("application startup stage started")
+}
+
+func logStartupStageComplete(stage string, stageStartedAt time.Time) {
+	logrus.WithFields(logrus.Fields{
+		"event":       "startup.stage_completed",
+		"stage":       stage,
+		"duration_ms": time.Since(stageStartedAt).Milliseconds(),
+	}).Info("application startup stage completed")
 }
 
 func wrapListenerCloseError(err error) error {
