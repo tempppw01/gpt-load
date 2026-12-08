@@ -6,7 +6,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 
 	migrationfiles "gpt-load/internal/storage/migrations"
@@ -186,6 +188,7 @@ func validateMigrationRegistry(entries []migration) error {
 }
 
 func applyMigrationsLocked(db *gorm.DB, entries []migration, useMigrationTransactions bool) error {
+	startedAt := time.Now()
 	hadMigrationLedger, err := migrationTableExists(db, migrationLedgerTable)
 	if err != nil {
 		return fmt.Errorf("inspect schema_migrations: %w", err)
@@ -206,10 +209,16 @@ func applyMigrationsLocked(db *gorm.DB, entries []migration, useMigrationTransac
 		}
 	}
 
+	ledgerReadStartedAt := time.Now()
 	var applied []string
 	if err := db.Table(migrationLedgerTable).Order("id ASC").Pluck("id", &applied).Error; err != nil {
 		return fmt.Errorf("read schema_migrations: %w", err)
 	}
+	logrus.WithFields(logrus.Fields{
+		"database_driver": db.Dialector.Name(),
+		"duration_ms":     time.Since(ledgerReadStartedAt).Milliseconds(),
+		"applied_count":   len(applied),
+	}).Info("Database migration ledger loaded")
 	if len(applied) > 0 {
 		lastIndex := len(applied) - 1
 		if lastIndex < len(entries) &&
@@ -223,6 +232,7 @@ func applyMigrationsLocked(db *gorm.DB, entries []migration, useMigrationTransac
 		}
 	}
 	if len(applied) > 0 {
+		validationStartedAt := time.Now()
 		inspection, err := newMigrationInspection(db)
 		if err != nil {
 			return err
@@ -236,14 +246,36 @@ func applyMigrationsLocked(db *gorm.DB, entries []migration, useMigrationTransac
 				return fmt.Errorf("validate applied migration %s: %w", id, err)
 			}
 		}
+		logrus.WithFields(logrus.Fields{
+			"database_driver": db.Dialector.Name(),
+			"duration_ms":     time.Since(validationStartedAt).Milliseconds(),
+			"migration_count": len(applied),
+		}).Info("Applied database migrations validated")
 	}
 
+	pendingStartedAt := time.Now()
 	for _, entry := range entries[len(applied):] {
 		if err := applyMigration(db, entry, useMigrationTransactions); err != nil {
 			return err
 		}
 	}
-	return validateMigrationForeignKeys(db)
+	if pendingCount := len(entries) - len(applied); pendingCount > 0 {
+		logrus.WithFields(logrus.Fields{
+			"database_driver": db.Dialector.Name(),
+			"duration_ms":     time.Since(pendingStartedAt).Milliseconds(),
+			"migration_count": pendingCount,
+		}).Info("Pending database migrations applied")
+	}
+	foreignKeyStartedAt := time.Now()
+	if err := validateMigrationForeignKeys(db); err != nil {
+		return err
+	}
+	logrus.WithFields(logrus.Fields{
+		"database_driver":   db.Dialector.Name(),
+		"duration_ms":       time.Since(foreignKeyStartedAt).Milliseconds(),
+		"total_duration_ms": time.Since(startedAt).Milliseconds(),
+	}).Info("Database migration startup checks complete")
+	return nil
 }
 
 func applyMigration(db *gorm.DB, entry migration, useMigrationTransactions bool) error {

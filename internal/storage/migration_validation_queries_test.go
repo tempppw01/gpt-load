@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	migrationfiles "gpt-load/internal/storage/migrations"
 	"gpt-load/internal/storage/models"
 )
 
@@ -23,6 +25,7 @@ type migrationQueryCounter struct {
 	columnMetadata       int
 	indexMetadata        int
 	constraintMetadata   int
+	groupOverrideReads   int
 }
 
 func (counter *migrationQueryCounter) LogMode(logger.LogLevel) logger.Interface { return counter }
@@ -48,6 +51,9 @@ func (counter *migrationQueryCounter) Trace(_ context.Context, _ time.Time, quer
 	}
 	if strings.Contains(sql, "information_schema.table_constraints") {
 		counter.constraintMetadata++
+	}
+	if strings.Contains(sql, "overrides") && strings.Contains(sql, "groups") {
+		counter.groupOverrideReads++
 	}
 }
 
@@ -100,6 +106,9 @@ func verifyMigrationValidationQueryLimits(t *testing.T, db *gorm.DB) {
 		if counter.columnMetadata > 1 || counter.indexMetadata > 1 || counter.constraintMetadata > 1 {
 			t.Errorf("metadata queries were not batched: columns=%d indexes=%d constraints=%d", counter.columnMetadata, counter.indexMetadata, counter.constraintMetadata)
 		}
+	}
+	if counter.groupOverrideReads != 0 {
+		t.Errorf("completed-schema validation scanned groups.overrides %d times; migration 0008 should only verify absence of the retired key", counter.groupOverrideReads)
 	}
 }
 
@@ -246,5 +255,36 @@ func verifyMigrationValidationSafety(t *testing.T, db *gorm.DB) {
 	}
 	if db.Migrator().HasIndex("model_prices", "idx_model_prices_channel_model") {
 		t.Fatal("validation recreated an index owned by a completed migration")
+	}
+}
+
+func TestMigration0008ScansGroupsInBoundedBatches(t *testing.T) {
+	db := openInternalMigrationTestDatabase(t)
+	if err := db.AutoMigrate(&models.Group{}, &models.SystemSetting{}); err != nil {
+		t.Fatal(err)
+	}
+	groups := make([]models.Group, 257)
+	for index := range groups {
+		groups[index] = models.Group{
+			Name: fmt.Sprintf("migration-batch-%04d", index), ChannelID: "openai",
+			Params: models.JSON("{}"), Models: models.JSON("[]"),
+			Overrides: models.JSON("{}"), Enabled: true,
+		}
+	}
+	if err := db.CreateInBatches(&groups, 100).Error; err != nil {
+		t.Fatal(err)
+	}
+	last := groups[len(groups)-1]
+	if err := db.Model(&last).Update("overrides", `{"inject_usage_options":true}`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := migrationfiles.ValidateRecoverable0008(db); err == nil || !strings.Contains(err.Error(), "still overrides") {
+		t.Fatalf("validation did not find the retired key after the first batch: %v", err)
+	}
+	if err := db.Model(&last).Update("overrides", "{}").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := migrationfiles.ValidateRecoverable0008(db); err != nil {
+		t.Fatalf("valid groups failed batched validation: %v", err)
 	}
 }

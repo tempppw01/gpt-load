@@ -17,6 +17,7 @@ const (
 	injectUsageOptionsKey0008 = "inject_usage_options"
 	systemSettingTable0008    = "system_settings"
 	groupTable0008            = "groups"
+	groupValidationBatch0008  = 256
 )
 
 type systemSetting0008 struct {
@@ -50,27 +51,33 @@ func stripGroupInjectUsageOptions0008(db *gorm.DB) error {
 	if !db.Migrator().HasTable(&group0008{}) {
 		return fmt.Errorf("remove inject usage options: table %q is missing", groupTable0008)
 	}
-	var groups []group0008
-	if err := db.Find(&groups).Error; err != nil {
-		return fmt.Errorf("load groups for %s cleanup: %w", injectUsageOptionsKey0008, err)
+	var lastID uint
+	for {
+		var groups []group0008
+		if err := db.Where("id > ?", lastID).Order("id ASC").Limit(groupValidationBatch0008).Find(&groups).Error; err != nil {
+			return fmt.Errorf("load groups for %s cleanup: %w", injectUsageOptionsKey0008, err)
+		}
+		if len(groups) == 0 {
+			return nil
+		}
+		for _, group := range groups {
+			lastID = group.ID
+			stripped, changed, err := removeOverrideKey0008(group.Overrides)
+			if err != nil {
+				return fmt.Errorf("decode overrides for group %d: %w", group.ID, err)
+			}
+			if !changed {
+				continue
+			}
+			// json 列必须收到文本；写 []byte 时 PostgreSQL 驱动会当成 bytea 而报
+			// invalid input syntax for type json。
+			if err := db.Model(&group0008{}).
+				Where("id = ?", group.ID).
+				Update("overrides", string(stripped)).Error; err != nil {
+				return fmt.Errorf("update overrides for group %d: %w", group.ID, err)
+			}
+		}
 	}
-	for _, group := range groups {
-		stripped, changed, err := removeOverrideKey0008(group.Overrides)
-		if err != nil {
-			return fmt.Errorf("decode overrides for group %d: %w", group.ID, err)
-		}
-		if !changed {
-			continue
-		}
-		// json 列必须收到文本；写 []byte 时 PostgreSQL 驱动会当成 bytea 而报
-		// invalid input syntax for type json。
-		if err := db.Model(&group0008{}).
-			Where("id = ?", group.ID).
-			Update("overrides", string(stripped)).Error; err != nil {
-			return fmt.Errorf("update overrides for group %d: %w", group.ID, err)
-		}
-	}
-	return nil
 }
 
 func removeOverrideKey0008(raw []byte) ([]byte, bool, error) {
@@ -121,20 +128,26 @@ func validateGroupOverrides0008(db *gorm.DB) error {
 			groupTable0008,
 		)
 	}
-	var groups []group0008
-	if err := db.Find(&groups).Error; err != nil {
-		return fmt.Errorf("load groups for %s validation: %w", injectUsageOptionsKey0008, err)
-	}
-	for _, group := range groups {
-		_, changed, err := removeOverrideKey0008(group.Overrides)
-		if err != nil {
-			return fmt.Errorf("decode overrides for group %d: %w", group.ID, err)
+	var lastID uint
+	for {
+		var groups []group0008
+		if err := db.Where("id > ?", lastID).Order("id ASC").Limit(groupValidationBatch0008).Find(&groups).Error; err != nil {
+			return fmt.Errorf("load groups for %s validation: %w", injectUsageOptionsKey0008, err)
 		}
-		if changed {
-			return fmt.Errorf("group %d still overrides %q", group.ID, injectUsageOptionsKey0008)
+		if len(groups) == 0 {
+			return nil
+		}
+		for _, group := range groups {
+			lastID = group.ID
+			_, changed, err := removeOverrideKey0008(group.Overrides)
+			if err != nil {
+				return fmt.Errorf("decode overrides for group %d: %w", group.ID, err)
+			}
+			if changed {
+				return fmt.Errorf("group %d still overrides %q", group.ID, injectUsageOptionsKey0008)
+			}
 		}
 	}
-	return nil
 }
 
 // Validate0008 verifies the retired setting is gone everywhere it was stored.
