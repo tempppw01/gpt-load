@@ -67,6 +67,23 @@ func TestNormalizeSupportsProductProxySchemes(t *testing.T) {
 	}
 }
 
+func TestProxyPoolNormalizationAndRoundRobin(t *testing.T) {
+	config, err := Normalize(Config{Mode: ModeCustom, ProxyIDs: []uint{3, 2, 3}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(config.ProxyIDs) != 2 || config.ProxyIDs[0] != 3 || config.ProxyIDs[1] != 2 || config.Strategy != StrategyRoundRobin {
+		t.Fatalf("normalized pool = %#v", config)
+	}
+	selector := NewSelector([]Effective{{Config: Config{Mode: ModeCustom, URL: "http://one.example"}}, {Config: Config{Mode: ModeCustom, URL: "http://two.example"}}})
+	for _, want := range []string{"http://one.example", "http://two.example", "http://one.example"} {
+		got, ok := selector.Next()
+		if !ok || got.Config.URL != want {
+			t.Fatalf("Next() = %#v, %v; want %s", got, ok, want)
+		}
+	}
+}
+
 func TestNormalizeRejectsInvalidPoliciesWithoutLeakingEndpoint(t *testing.T) {
 	t.Parallel()
 
