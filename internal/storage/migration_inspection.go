@@ -21,6 +21,7 @@ type migrationInspection struct {
 	constraints            map[string]map[string]struct{}
 	columnTypes            map[string][]gorm.ColumnType
 	sqliteConstraintChecks map[string]map[string]bool
+	loadedObjects          map[string]bool
 	err                    error
 }
 
@@ -56,6 +57,7 @@ func newMigrationInspection(db *gorm.DB) (*migrationInspection, error) {
 		constraints:            make(map[string]map[string]struct{}),
 		columnTypes:            make(map[string][]gorm.ColumnType),
 		sqliteConstraintChecks: make(map[string]map[string]bool),
+		loadedObjects:          make(map[string]bool),
 	}
 	switch inspection.driver {
 	case "mysql":
@@ -169,6 +171,16 @@ func (inspection *migrationInspection) objectNames(kind, table string) (map[stri
 	if names, ok := cache[table]; ok {
 		return names, nil
 	}
+	if inspection.driver != "sqlite" {
+		if err := inspection.loadObjectNames(kind, cache); err != nil {
+			return nil, err
+		}
+		if names, ok := cache[table]; ok {
+			return names, nil
+		}
+		cache[table] = nameSet(nil)
+		return cache[table], nil
+	}
 	var names []string
 	if err := inspection.db.Raw(query, args...).Scan(&names).Error; err != nil {
 		return nil, fmt.Errorf("inspect migration %s names on %q: %w", kind, table, err)
@@ -180,6 +192,42 @@ func (inspection *migrationInspection) objectNames(kind, table string) (map[stri
 	}
 	cache[table] = nameSet(names)
 	return cache[table], nil
+}
+
+func (inspection *migrationInspection) loadObjectNames(kind string, cache map[string]map[string]struct{}) error {
+	if inspection.loadedObjects[kind] {
+		return nil
+	}
+	var rows []struct {
+		Table string `gorm:"column:table_name"`
+		Name  string `gorm:"column:object_name"`
+	}
+	var query string
+	switch kind {
+	case "column":
+		query = "SELECT table_name, column_name AS object_name FROM information_schema.columns WHERE table_schema = ?"
+	case "index":
+		if inspection.driver == "mysql" {
+			query = "SELECT DISTINCT table_name, index_name AS object_name FROM information_schema.statistics WHERE table_schema = ?"
+		} else {
+			query = "SELECT tablename AS table_name, indexname AS object_name FROM pg_indexes WHERE schemaname = ?"
+		}
+	case "constraint":
+		query = "SELECT table_name, constraint_name AS object_name FROM information_schema.table_constraints WHERE constraint_schema = ?"
+	default:
+		return fmt.Errorf("inspect migration metadata: unsupported kind %q", kind)
+	}
+	if err := inspection.db.Raw(query, inspection.schema).Scan(&rows).Error; err != nil {
+		return fmt.Errorf("inspect migration %s names: %w", kind, err)
+	}
+	for _, row := range rows {
+		if cache[row.Table] == nil {
+			cache[row.Table] = make(map[string]struct{})
+		}
+		cache[row.Table][row.Name] = struct{}{}
+	}
+	inspection.loadedObjects[kind] = true
+	return nil
 }
 
 func (inspection *migrationInspection) hasSQLiteConstraint(table, name string) (bool, error) {

@@ -20,6 +20,9 @@ type migrationQueryCounter struct {
 	postgresLockAttempts int
 	currentDatabase      int
 	informationSchema    int
+	columnMetadata       int
+	indexMetadata        int
+	constraintMetadata   int
 }
 
 func (counter *migrationQueryCounter) LogMode(logger.LogLevel) logger.Interface { return counter }
@@ -36,6 +39,15 @@ func (counter *migrationQueryCounter) Trace(_ context.Context, _ time.Time, quer
 	}
 	if strings.Contains(sql, "information_schema") {
 		counter.informationSchema++
+	}
+	if strings.Contains(sql, "information_schema.columns") {
+		counter.columnMetadata++
+	}
+	if strings.Contains(sql, "information_schema.statistics") {
+		counter.indexMetadata++
+	}
+	if strings.Contains(sql, "information_schema.table_constraints") {
+		counter.constraintMetadata++
 	}
 }
 
@@ -83,6 +95,11 @@ func verifyMigrationValidationQueryLimits(t *testing.T, db *gorm.DB) {
 	// 0031 首次校验 model_prices 的列类型，多出一次 GORM schema 查询；每表仍只读取一次。
 	if db.Dialector.Name() == "mysql" && counter.currentDatabase > 11 {
 		t.Errorf("MySQL repeated SELECT DATABASE() %d times, want at most 11", counter.currentDatabase)
+	}
+	if db.Dialector.Name() == "mysql" || db.Dialector.Name() == "postgres" || db.Dialector.Name() == "postgresql" {
+		if counter.columnMetadata > 1 || counter.indexMetadata > 1 || counter.constraintMetadata > 1 {
+			t.Errorf("metadata queries were not batched: columns=%d indexes=%d constraints=%d", counter.columnMetadata, counter.indexMetadata, counter.constraintMetadata)
+		}
 	}
 }
 
