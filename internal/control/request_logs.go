@@ -48,6 +48,10 @@ type RequestLogReader interface {
 	GetRequestBody(context.Context, string) (*requestlog.RequestBody, error)
 }
 
+type RequestLogDeleter interface {
+	DeleteBefore(context.Context, int64) (int64, error)
+}
+
 type requestLogCursorPayload struct {
 	Version       int    `json:"v"`
 	CompletedAtMS int64  `json:"completed_at_ms"`
@@ -338,6 +342,21 @@ func (service *Service) ListRequestLogs(
 	return page, nil
 }
 
+func (service *Service) DeleteRequestLogsBefore(ctx context.Context, cutoffMS int64) (int64, error) {
+	deleter, ok := service.requestLogs.(RequestLogDeleter)
+	if !ok {
+		return 0, app_errors.ErrInternalServer
+	}
+	deleted, err := deleter.DeleteBefore(ctx, cutoffMS)
+	if err != nil {
+		if requestWasCanceled(ctx, err) {
+			return deleted, err
+		}
+		return deleted, app_errors.ParseDBError(err)
+	}
+	return deleted, nil
+}
+
 func (service *Service) GetRequestLog(ctx context.Context, requestID string) (requestlog.Record, error) {
 	if service.requestLogs == nil {
 		return requestlog.Record{}, app_errors.ErrInternalServer
@@ -429,6 +448,23 @@ func (s *Server) handleListRequestLogs(c *gin.Context) {
 		s.service.decorateRequestLogCredential(&result.Items[index], autoID)
 	}
 	response.SuccessI18n(c, "common.success", result)
+}
+
+func (s *Server) handleDeleteRequestLogs(c *gin.Context) {
+	var input struct {
+		BeforeMS int64 `json:"before_ms"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil || input.BeforeMS <= 0 || input.BeforeMS >= s.now().UnixMilli() {
+		writeServiceError(c, "delete_request_logs", app_errors.ErrBadRequest)
+		return
+	}
+	setMutationResourceLocator(c, fmt.Sprintf("request-logs:before:%d", input.BeforeMS))
+	deleted, err := s.service.DeleteRequestLogsBefore(c.Request.Context(), input.BeforeMS)
+	if err != nil {
+		writeServiceError(c, "delete_request_logs", err)
+		return
+	}
+	response.SuccessI18n(c, "common.success", gin.H{"deleted": deleted})
 }
 
 func (s *Server) handleGetRequestLog(c *gin.Context) {

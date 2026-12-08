@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useMobileLayout } from '@modern/app/use-mobile-layout'
 import LogMobileRow from './LogMobileRow.vue'
-import { Eye, ScrollText } from '@lucide/vue'
+import { CalendarClock, Eye, ScrollText, Trash2 } from '@lucide/vue'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
+  deleteLogsBefore,
   getLogs,
   getLogAccessKeys,
   logStatuses,
@@ -16,7 +17,7 @@ import {
 } from '@modern/api/logs'
 import { getGroupWorkspace, groupQueryKey } from '@modern/api/groups'
 import { getGroupChannels } from '@modern/api/group-create'
-import { useMessageSource } from '@modern/app/messages'
+import { useMessageSource, useMessages } from '@modern/app/messages'
 import { usePageRefresh } from '@modern/app/page-refresh'
 import { resolveTimeRange } from '@modern/app/time-range'
 import { protocolLabel } from '@modern/i18n/protocols'
@@ -25,6 +26,7 @@ import { useAuthSession } from '@modern/features/auth/auth-session'
 import {
   AppButton,
   AppCollectionState,
+  AppConfirmDialog,
   AppFilterSummary,
   AppIconButton,
   AppIcon,
@@ -57,6 +59,7 @@ const client = useApiClient()
 const cache = useQueryClient()
 const session = useAuthSession()
 const { t, te, locale } = useI18n()
+const messages = useMessages()
 const admin = computed(() => session.state.principalType === 'admin')
 const state = useURLState<LogRouteState>(
   logStateKeys,
@@ -148,6 +151,12 @@ const silentRequest = ref<string>()
 const fetching = computed(
   () => query.isFetching.value && silentRequest.value !== requestIdentity.value,
 )
+const cleanupBefore = ref('')
+const today = new Date()
+const cleanupMaxDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+const cleanupConfirmation = ref(false)
+const cleanupPending = ref(false)
+const cleanupError = ref('')
 async function autoRefresh(): Promise<boolean> {
   const identity = requestIdentity.value
   silentRequest.value = identity
@@ -278,6 +287,23 @@ async function refresh(): Promise<void> {
   await nextTick()
   frame.value?.scrollToTop()
 }
+async function cleanLogs(): Promise<void> {
+  if (!cleanupBefore.value || cleanupPending.value) return
+  cleanupPending.value = true
+  cleanupError.value = ''
+  try {
+    const [year, month, day] = cleanupBefore.value.split('-').map(Number)
+    const beforeMs = new Date(year, month - 1, day).getTime()
+    const deleted = await deleteLogsBefore(client, beforeMs)
+    cleanupConfirmation.value = false
+    await refresh()
+    messages.show({ tone: 'success', text: t('logs.cleanupComplete', { count: deleted }) })
+  } catch {
+    cleanupError.value = t('logs.cleanupFailed')
+  } finally {
+    cleanupPending.value = false
+  }
+}
 onMounted(() => {
   void router.replace({ query: serializeLogState(state.value) })
 })
@@ -322,15 +348,31 @@ useMessageSource(() =>
       @change="submitFilters"
       @more="setMore"
     >
-      <template #actions
-        ><LogColumnPicker
-          v-if="!isMobile"
-          :columns="columns.available"
-          :selected="columns.selected.value"
-          @toggle="columns.toggle"
-          @reset="columns.reset"
-          @all="columns.showAll"
-      /></template>
+      <template #actions>
+        <div class="modern-log-actions">
+          <label v-if="admin" class="modern-log-cleanup">
+            <span>{{ t('logs.cleanupBefore') }}</span>
+            <input v-model="cleanupBefore" type="date" :max="cleanupMaxDate" />
+          </label>
+          <AppButton
+            v-if="admin"
+            variant="danger"
+            size="sm"
+            :icon="Trash2"
+            :disabled="!cleanupBefore || cleanupPending"
+            @click="cleanupConfirmation = true"
+            >{{ t('logs.cleanup') }}</AppButton
+          >
+          <LogColumnPicker
+            v-if="!isMobile"
+            :columns="columns.available"
+            :selected="columns.selected.value"
+            @toggle="columns.toggle"
+            @reset="columns.reset"
+            @all="columns.showAll"
+          />
+        </div>
+      </template>
     </LogFilters>
     <div class="modern-log-statusbar">
       <AppSegmentedControl
@@ -475,6 +517,18 @@ useMessageSource(() =>
     @close="showDetail()"
     @filter="filterFromDetail"
   />
+  <AppConfirmDialog
+    :open="cleanupConfirmation"
+    :title="t('logs.cleanupTitle')"
+    :description="t('logs.cleanupWarning', { date: cleanupBefore })"
+    :confirm-label="t('logs.cleanup')"
+    :pending="cleanupPending"
+    :error="cleanupError"
+    tone="danger"
+    :icon="CalendarClock"
+    @cancel="cleanupConfirmation = false"
+    @confirm="cleanLogs"
+  />
 </template>
 
 <style scoped>
@@ -498,6 +552,30 @@ useMessageSource(() =>
   flex-wrap: wrap;
   gap: var(--modern-page-statusbar-gap);
   padding-bottom: var(--modern-page-statusbar-bottom);
+}
+.modern-log-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--modern-space-2);
+}
+.modern-log-cleanup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--modern-space-2);
+  color: var(--modern-muted);
+  font-size: var(--modern-font-size-caption);
+}
+.modern-log-cleanup input {
+  min-height: var(--modern-control-sm);
+  max-width: 10.5rem;
+  border: var(--modern-line-width) solid var(--modern-control-border);
+  border-radius: var(--modern-radius-control);
+  background: var(--modern-surface);
+  padding: 0 var(--modern-space-2);
+  color: var(--modern-text);
+  font: inherit;
 }
 .modern-log-statusbar > :first-child {
   flex-shrink: 0;

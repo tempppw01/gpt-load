@@ -189,6 +189,7 @@ func (s *Server) HTTPModule() httproute.Module {
 			),
 			controlRoute("control.health", http.MethodGet, "/health", s.handleRuntimeHealth),
 			controlRoute("control.logs.list", http.MethodGet, "/logs", s.handleListRequestLogs),
+			controlRoute("control.logs.delete-before", http.MethodDelete, "/logs", s.auditMutation(newMutationDescriptor("request_logs_delete", "request_logs", staticMutationLocator("request-logs"))), s.handleDeleteRequestLogs),
 			controlRoute("control.logs.get", http.MethodGet, "/logs/:request_id", s.handleGetRequestLog),
 			controlRoute("control.usage", http.MethodGet, "/usage", s.handleUsage),
 			controlRoute("control.route.inspect", http.MethodPost, "/route/inspect", s.handleRouteInspect),

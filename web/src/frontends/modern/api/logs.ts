@@ -467,6 +467,16 @@ export async function getLogs(
     },
   }
 }
+
+export async function deleteLogsBefore(client: ApiClient, beforeMs: number): Promise<number> {
+  const result = record(
+    await client.request('/api/logs', {
+      method: 'DELETE',
+      json: { before_ms: beforeMs },
+    }),
+  )
+  return integer(result.deleted)
+}
 export async function getLogDetail(
   client: ApiClient,
   id: string,

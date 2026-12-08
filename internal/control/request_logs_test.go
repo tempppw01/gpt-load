@@ -1336,13 +1336,21 @@ func assertAccessKeyLogRedaction(t *testing.T, body []byte, detail bool) {
 }
 
 type recordingRequestLogReader struct {
-	pages       []requestlog.Page
-	queries     []requestlog.ListQuery
-	err         error
-	details     map[string]requestlog.Record
-	getErr      error
-	getRequests []string
-	bodies      map[string]*requestlog.RequestBody
+	pages          []requestlog.Page
+	queries        []requestlog.ListQuery
+	err            error
+	details        map[string]requestlog.Record
+	getErr         error
+	getRequests    []string
+	bodies         map[string]*requestlog.RequestBody
+	deleteBeforeMS int64
+	deletedCount   int64
+	deleteErr      error
+}
+
+func (reader *recordingRequestLogReader) DeleteBefore(_ context.Context, cutoffMS int64) (int64, error) {
+	reader.deleteBeforeMS = cutoffMS
+	return reader.deletedCount, reader.deleteErr
 }
 
 func (reader *recordingRequestLogReader) GetRequestBody(
@@ -1389,6 +1397,33 @@ func newRequestLogTestEngine(t *testing.T, reader RequestLogReader) *gin.Engine 
 	engine := gin.New()
 	NewServer(&config.Config{AuthKey: "test-auth-key"}, fixture.service).RegisterRoutes(engine)
 	return engine
+}
+
+func TestDeleteRequestLogsRequiresAdminAndValidCutoff(t *testing.T) {
+	reader := &recordingRequestLogReader{deletedCount: 12}
+	engine := newRequestLogTestEngine(t, reader)
+	cutoff := time.Now().Add(-24 * time.Hour).UnixMilli()
+	body := fmt.Sprintf("{\"before_ms\":%d}", cutoff)
+
+	request := httptest.NewRequest(http.MethodDelete, "/api/logs", strings.NewReader(body))
+	request.Header.Set("Authorization", "Bearer test-auth-key")
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK || reader.deleteBeforeMS != cutoff {
+		t.Fatalf("delete response=%d cutoff=%d body=%s", recorder.Code, reader.deleteBeforeMS, recorder.Body.String())
+	}
+
+	for _, invalid := range []string{"{}", "{\"before_ms\":-1}", fmt.Sprintf("{\"before_ms\":%d}", time.Now().Add(time.Hour).UnixMilli())} {
+		recorder = httptest.NewRecorder()
+		request = httptest.NewRequest(http.MethodDelete, "/api/logs", strings.NewReader(invalid))
+		request.Header.Set("Authorization", "Bearer test-auth-key")
+		request.Header.Set("Content-Type", "application/json")
+		engine.ServeHTTP(recorder, request)
+		if recorder.Code < 400 {
+			t.Fatalf("invalid cutoff %s returned %d", invalid, recorder.Code)
+		}
+	}
 }
 
 func performRequestLogRequest(engine *gin.Engine, authKey, query string) *httptest.ResponseRecorder {

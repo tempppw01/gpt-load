@@ -98,6 +98,46 @@ func TestRetentionSweepDeletesStrictlyOlderRowsInBatches(t *testing.T) {
 	}
 }
 
+func TestDeleteBeforeRemovesRequestDetailsAndPreservesBoundary(t *testing.T) {
+	db := openRequestLogQueryDB(t)
+	service := newRequestLogTestService(db)
+	old := retentionRow(1, time.UnixMilli(1000))
+	boundary := retentionRow(2, time.UnixMilli(2000))
+	if err := db.Create(&[]models.RequestLog{old, boundary}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, requestID := range []string{old.ID, boundary.ID} {
+		if err := db.Create(&models.RequestLogAttempt{RequestID: requestID, Sequence: 1, CompletedAtMS: 1000, GroupID: 1, GroupName: "g", CredentialID: 1, StatusCode: 200, DurationMs: 1, FailureCategory: "ok", Action: "terminate"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		body := "{}"
+		if err := db.Create(&models.RequestLogBody{RequestID: requestID, State: "original", OriginalBytes: 2, Body: &body}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Create(&models.RequestAuditUsage{RequestID: old.ID, Sequence: 1, CompletedAtMS: 1000, AccessKeyID: 1, GroupID: 1, Model: "m", EstimatedCostNanoUSD: 0, PricingCompleteness: "not_applicable"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := service.DeleteBefore(context.Background(), 2000)
+	if err != nil || deleted != 1 {
+		t.Fatalf("DeleteBefore() = %d, %v", deleted, err)
+	}
+	for _, check := range []struct {
+		model any
+		want  int64
+	}{
+		{&models.RequestLog{}, 1},
+		{&models.RequestLogAttempt{}, 1},
+		{&models.RequestLogBody{}, 1},
+		{&models.RequestAuditUsage{}, 0},
+	} {
+		var count int64
+		if err := db.Model(check.model).Count(&count).Error; err != nil || count != check.want {
+			t.Fatalf("count(%T) = %d, %v; want %d", check.model, count, err, check.want)
+		}
+	}
+}
+
 func TestRetentionSweepKeepsAggregatesAndExpiresJournalAtFixedThirtyFiveDayBoundary(t *testing.T) {
 	db := openRequestLogQueryDB(t)
 	service := NewService(

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"gorm.io/gorm"
+
 	"gpt-load/internal/platform/epochms"
 	"gpt-load/internal/storage/models"
 )
@@ -101,6 +103,51 @@ func retentionCutoffMS(nowMS int64, days int) (int64, error) {
 		return 0, nil
 	}
 	return nowMS - retentionMS, nil
+}
+
+// DeleteBefore removes request logs completed before cutoffMS in bounded
+// transactions and returns the number of removed request records.
+func (service *Service) DeleteBefore(ctx context.Context, cutoffMS int64) (int64, error) {
+	if service == nil || service.db == nil || cutoffMS <= 0 {
+		return 0, fmt.Errorf("invalid request log cleanup cutoff")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var deleted int64
+	for ctx.Err() == nil {
+		var ids []string
+		err := service.db.WithContext(ctx).Model(&models.RequestLog{}).
+			Where("completed_at_ms < ?", cutoffMS).
+			Order("completed_at_ms ASC").Order("id ASC").Limit(retentionBatchSize).
+			Pluck("id", &ids).Error
+		if err != nil {
+			return deleted, err
+		}
+		if len(ids) == 0 {
+			return deleted, nil
+		}
+		var batchDeleted int64
+		err = service.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Where("request_id IN ?", ids).Delete(&models.RequestLogAttempt{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("request_id IN ?", ids).Delete(&models.RequestLogBody{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("request_id IN ?", ids).Delete(&models.RequestAuditUsage{}).Error; err != nil {
+				return err
+			}
+			result := tx.Where("id IN ? AND completed_at_ms < ?", ids, cutoffMS).Delete(&models.RequestLog{})
+			batchDeleted = result.RowsAffected
+			return result.Error
+		})
+		if err != nil {
+			return deleted, err
+		}
+		deleted += batchDeleted
+	}
+	return deleted, ctx.Err()
 }
 
 func (service *Service) deleteExpiredRequestLogs(
