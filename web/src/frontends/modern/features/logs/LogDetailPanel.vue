@@ -613,6 +613,17 @@ function decisionRuleLabel(ruleID: string): string {
                   <summary>{{ t('logs.moreDiagnostics') }}</summary>
                   <dl class="modern-log-detail-grid">
                     <div>
+                      <dt>{{ t('logs.outboundProxy') }}</dt>
+                      <dd>
+                        <span v-if="attempt.proxy_mode === 'custom'">
+                          {{ t('logs.proxyUsed') }}<template v-if="attempt.proxy_display"> · {{ attempt.proxy_display }}</template>
+                        </span>
+                        <span v-else-if="attempt.proxy_mode === 'environment'">{{ t('logs.proxyEnvironment') }}</span>
+                        <span v-else-if="attempt.proxy_mode === 'direct'">{{ t('logs.proxyDirect') }}</span>
+                        <span v-else>—</span>
+                      </dd>
+                    </div>
+                    <div>
                       <dt>{{ t('logs.columns.operation') }}</dt>
                       <dd>{{ valueName(attempt.operation) }}</dd>
                     </div>

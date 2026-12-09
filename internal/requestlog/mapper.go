@@ -109,6 +109,9 @@ func mapEvent(
 			ErrorCode:             attempt.ErrorCode,
 			ErrorSummary:          sanitizeSummary(redactor, attempt.ErrorSummary),
 			Committed:             attempt.Committed,
+			ProxyMode:             string(attempt.ProxyMode),
+			ProxySource:           string(attempt.ProxySource),
+			ProxyDisplay:          attempt.ProxyDisplay,
 			PricingReceipt:        attemptReceipt,
 		})
 	}

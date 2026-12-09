@@ -178,6 +178,9 @@ export interface RequestLogAttemptDto {
   error_code: string
   error_summary: string
   committed: boolean
+  proxy_mode: string
+  proxy_source: string
+  proxy_display: string
   pricing_receipt: RequestLogPricingReceiptDto | null
 }
 
@@ -579,6 +582,9 @@ function projectAttempt(value: unknown): RequestLogAttemptDto {
     'error_code',
     'error_summary',
     'committed',
+    'proxy_mode',
+    'proxy_source',
+    'proxy_display',
     'pricing_receipt',
   ])
   return {
@@ -596,6 +602,9 @@ function projectAttempt(value: unknown): RequestLogAttemptDto {
       projectString(record.credential_connection_type ?? '', { allowEmpty: true }),
     ),
     credential_deleted: record.credential_id !== null && record.credential_name === '',
+    proxy_mode: projectString(record.proxy_mode ?? '', { allowEmpty: true }),
+    proxy_source: projectString(record.proxy_source ?? '', { allowEmpty: true }),
+    proxy_display: projectString(record.proxy_display ?? '', { allowEmpty: true }),
     operation: record.operation === null ? null : projectEnum(record.operation, operations),
     route_mode: record.route_mode === null ? null : projectEnum(record.route_mode, routeModes),
     upstream_model: projectNullableModel(record.upstream_model),

@@ -267,6 +267,7 @@ func (handler *Handler) dialMistralRealtimeSelection(ctx context.Context, record
 			ResponseStarted: true, UpstreamProtocol: protocol.Mistral, StatusCode: http.StatusSwitchingProtocols,
 			DurationMs: completed.Sub(started).Milliseconds(), FailureCategory: telemetry.FailureCategoryOK,
 			RetryDirective: telemetry.RetryNone, Effect: telemetry.EffectNone, Action: telemetry.ActionTerminate, Committed: true,
+			ProxyMode: proxyAudit(effective).Mode, ProxySource: proxyAudit(effective).Source, ProxyDisplay: proxyAudit(effective).Display,
 		})
 		handler.recordCredentialSuccess(ref, handler.now())
 		return conn, nil, health.Decision{}
@@ -299,7 +300,7 @@ func (handler *Handler) dialMistralRealtimeSelection(ctx context.Context, record
 	}
 	result := UpstreamResult{
 		StatusCode: status, Header: responseHeader, DispatchState: dispatch, ResponseStarted: response != nil,
-		ErrorSummary: value.Message, UpstreamProtocol: protocol.Mistral, ExecutionError: evidence,
+		ErrorSummary: value.Message, UpstreamProtocol: protocol.Mistral, ExecutionError: evidence, Proxy: effective,
 	}
 	decision := judgeUpstreamResult(result, handler.now(), health.DecisionContext{
 		ErrorRules:               selection.Group.ErrorRules,

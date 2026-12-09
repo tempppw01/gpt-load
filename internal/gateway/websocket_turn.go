@@ -626,7 +626,7 @@ func (s *websocketConnection) executeTurn(turn websocketTurn) {
 		} else {
 			unlock()
 		}
-		result := UpstreamResult{DispatchState: wsResult.DispatchState, Header: wsResult.Header, ExecutionError: wsResult.Error, UpstreamProtocol: protocol.OpenAIResponses}
+		result := UpstreamResult{DispatchState: wsResult.DispatchState, Header: wsResult.Header, ExecutionError: wsResult.Error, UpstreamProtocol: protocol.OpenAIResponses, Proxy: input.Proxy}
 		if s.ctx.Err() != nil {
 			result.Err = s.ctx.Err()
 			result.ExecutionError = &execution.ErrorEvidence{Kind: execution.ErrorKindCanceled, OriginHint: execution.ErrorOriginDownstream, Code: "websocket_canceled"}

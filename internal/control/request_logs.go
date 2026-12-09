@@ -19,6 +19,7 @@ import (
 	"gpt-load/internal/channel"
 	"gpt-load/internal/execution"
 	"gpt-load/internal/jev"
+	"gpt-load/internal/outboundproxy"
 	app_errors "gpt-load/internal/platform/errors"
 	"gpt-load/internal/platform/response"
 	"gpt-load/internal/platform/utils"
@@ -100,6 +101,9 @@ type requestLogAttemptResponse struct {
 	ErrorCode         string                            `json:"error_code"`
 	ErrorSummary      string                            `json:"error_summary"`
 	Committed         bool                              `json:"committed"`
+	ProxyMode         outboundproxy.Mode                `json:"proxy_mode"`
+	ProxySource       outboundproxy.Source              `json:"proxy_source"`
+	ProxyDisplay      string                            `json:"proxy_display"`
 	PricingReceipt    *requestLogPricingReceiptResponse `json:"pricing_receipt"`
 }
 
@@ -1519,6 +1523,9 @@ func mapRequestLogAttempt(
 		ErrorCode:         attempt.ErrorCode,
 		ErrorSummary:      attempt.ErrorSummary,
 		Committed:         attempt.Committed,
+		ProxyMode:         attempt.ProxyMode,
+		ProxySource:       attempt.ProxySource,
+		ProxyDisplay:      attempt.ProxyDisplay,
 		PricingReceipt:    receipt,
 	}, nil
 }

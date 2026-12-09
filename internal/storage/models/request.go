@@ -101,6 +101,9 @@ type RequestLogAttempt struct {
 	ErrorCode             string      `gorm:"type:varchar(64);not null;default:'';index:idx_request_log_attempts_error_completed_request,priority:1"`
 	ErrorSummary          string      `gorm:"type:text;not null"`
 	Committed             bool        `gorm:"not null;default:false"`
+	ProxyMode             string      `gorm:"column:proxy_mode;type:varchar(16);not null;default:''"`
+	ProxySource           string      `gorm:"column:proxy_source;type:varchar(16);not null;default:''"`
+	ProxyDisplay          string      `gorm:"column:proxy_display;type:varchar(512);not null;default:''"`
 	PricingReceipt        JSON        `gorm:"type:json"`
 	RequestLog            *RequestLog `gorm:"foreignKey:RequestID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE"`
 }

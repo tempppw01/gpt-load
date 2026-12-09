@@ -1492,6 +1492,7 @@ func (handler *Handler) executeAttempts(
 		}
 		releaseGroup()
 		result = normalizeUpstreamResultContract(result)
+		result.Proxy = effectiveProxy
 		if !stream && result.HasResponse() && !result.ProviderErrorBeforeCommit &&
 			result.DispatchState != execution.DispatchLocal &&
 			result.StatusCode >= http.StatusOK && result.StatusCode < http.StatusMultipleChoices {

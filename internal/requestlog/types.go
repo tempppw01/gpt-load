@@ -7,6 +7,7 @@ import (
 	"gpt-load/internal/automodel"
 	"gpt-load/internal/channel"
 	"gpt-load/internal/execution"
+	"gpt-load/internal/outboundproxy"
 	"gpt-load/internal/pricing"
 	"gpt-load/internal/protocol"
 	"gpt-load/internal/reasoning"
@@ -57,6 +58,9 @@ type Attempt struct {
 	ErrorCode         string                    `json:"error_code"`
 	ErrorSummary      string                    `json:"error_summary"`
 	Committed         bool                      `json:"committed"`
+	ProxyMode         outboundproxy.Mode        `json:"proxy_mode"`
+	ProxySource       outboundproxy.Source      `json:"proxy_source"`
+	ProxyDisplay      string                    `json:"proxy_display"`
 	PricingReceipt    *pricing.Receipt          `json:"pricing_receipt,omitempty"`
 }
 

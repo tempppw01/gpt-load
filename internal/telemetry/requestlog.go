@@ -6,6 +6,7 @@ import (
 	"gpt-load/internal/automodel"
 	"gpt-load/internal/channel"
 	"gpt-load/internal/execution"
+	"gpt-load/internal/outboundproxy"
 	"gpt-load/internal/protocol"
 	"gpt-load/internal/reasoning"
 	"gpt-load/internal/requestaudit"
@@ -112,6 +113,9 @@ type Attempt struct {
 	ErrorCode         string
 	ErrorSummary      string
 	Committed         bool
+	ProxyMode         outboundproxy.Mode
+	ProxySource       outboundproxy.Source
+	ProxyDisplay      string
 }
 
 // PricingObservation is the frozen, dependency-neutral quote selected by the

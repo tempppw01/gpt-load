@@ -179,6 +179,7 @@ func (handler *Handler) executeJevDecision(ctx context.Context, snapshot *state.
 	})
 	release()
 	result = normalizeUpstreamResultContract(result)
+	result.Proxy = effectiveProxy
 	decision.Called = result.DispatchState == execution.DispatchMaybeSent
 	if decision.Called {
 		decision.CostState = string(pricing.CostStateUnpriced)

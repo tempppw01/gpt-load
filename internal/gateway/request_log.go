@@ -13,6 +13,7 @@ import (
 	"gpt-load/internal/automodel"
 	"gpt-load/internal/execution"
 	"gpt-load/internal/health"
+	"gpt-load/internal/outboundproxy"
 	"gpt-load/internal/platform/redact"
 	"gpt-load/internal/pricing"
 	"gpt-load/internal/protocol"
@@ -443,6 +444,9 @@ func (recorder *requestRecorder) appendDecisionAttempt(
 		ErrorCode:         errorCode,
 		ErrorSummary:      errorSummary,
 		Committed:         result.Committed,
+		ProxyMode:         proxyAudit(result.Proxy).Mode,
+		ProxySource:       proxyAudit(result.Proxy).Source,
+		ProxyDisplay:      proxyAudit(result.Proxy).Display,
 	}
 	if attempt.ErrorCode != "" && attempt.ErrorSummary == "" {
 		attempt.ErrorSummary = fixedErrorSummary(attempt.ErrorCode)
@@ -457,6 +461,24 @@ func (recorder *requestRecorder) appendDecisionAttempt(
 	recorder.pendingPricing = frozenAttemptPricing{}
 	recorder.pricingPending = false
 	return len(recorder.attempts) - 1
+}
+
+type proxyAuditValue struct {
+	Mode    outboundproxy.Mode
+	Source  outboundproxy.Source
+	Display string
+}
+
+func proxyAudit(effective outboundproxy.Effective) proxyAuditValue {
+	normalized, err := outboundproxy.NormalizeEffective(effective)
+	if err != nil {
+		return proxyAuditValue{}
+	}
+	result := proxyAuditValue{Mode: normalized.Config.Mode, Source: normalized.Source}
+	if normalized.Config.Mode == outboundproxy.ModeCustom {
+		result.Display, _, _ = outboundproxy.Display(normalized.Config)
+	}
+	return result
 }
 
 func (recorder *requestRecorder) retryIfAnotherForward(index int) {

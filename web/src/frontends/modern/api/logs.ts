@@ -226,6 +226,9 @@ export interface LogAttempt {
   error_code: string
   error_summary: string
   committed: boolean
+	proxy_mode: string
+	proxy_source: string
+	proxy_display: string
   pricing_receipt: LogReceipt | null
 }
 export const logRequestBodyStates = [
@@ -531,6 +534,9 @@ export async function getLogDetail(
         error_code: text(item.error_code),
         error_summary: text(item.error_summary),
         committed: boolean(item.committed),
+		proxy_mode: text(item.proxy_mode ?? ''),
+		proxy_source: text(item.proxy_source ?? ''),
+		proxy_display: text(item.proxy_display ?? ''),
         pricing_receipt: receipt(item.pricing_receipt),
       }
     }),

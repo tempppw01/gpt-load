@@ -11,6 +11,7 @@ import (
 	"gpt-load/internal/automodel"
 	"gpt-load/internal/channel"
 	"gpt-load/internal/execution"
+	"gpt-load/internal/outboundproxy"
 	"gpt-load/internal/pricing"
 	"gpt-load/internal/protocol"
 	"gpt-load/internal/reasoning"
@@ -327,6 +328,9 @@ func decodeAttemptRows(rows []models.RequestLogAttempt) ([]Attempt, error) {
 			ErrorCode:       row.ErrorCode,
 			ErrorSummary:    row.ErrorSummary,
 			Committed:       row.Committed,
+			ProxyMode:       outboundproxy.Mode(row.ProxyMode),
+			ProxySource:     outboundproxy.Source(row.ProxySource),
+			ProxyDisplay:    row.ProxyDisplay,
 			PricingReceipt:  receipt,
 		})
 	}

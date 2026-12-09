@@ -361,7 +361,7 @@ func (handler *Handler) createCodexLive(c *gin.Context, request *dataPlaneReques
 			}
 			result := UpstreamResult{StatusCode: evidence.StatusCode, DispatchState: dispatch,
 				ExecutionError: evidence, ErrorSummary: evidence.Summary,
-				ResponseStarted: dispatch == execution.DispatchMaybeSent && evidence.StatusCode != 0, UpstreamProtocol: protocol.CodexLive}
+				ResponseStarted: dispatch == execution.DispatchMaybeSent && evidence.StatusCode != 0, UpstreamProtocol: protocol.CodexLive, Proxy: proxy}
 			decisionAt := handler.now()
 			decision := judgeUpstreamResult(result, decisionAt, health.DecisionContext{
 				ErrorRules:               selection.Group.ErrorRules,
@@ -419,6 +419,7 @@ func (handler *Handler) createCodexLive(c *gin.Context, request *dataPlaneReques
 			ResponseStarted: true, UpstreamProtocol: protocol.CodexLive, StatusCode: http.StatusCreated,
 			DurationMs: handler.requestNow().Sub(started).Milliseconds(), FailureCategory: telemetry.FailureCategoryOK,
 			RetryDirective: telemetry.RetryNone, Effect: telemetry.EffectNone, Action: telemetry.ActionTerminate, Committed: true,
+			ProxyMode: proxyAudit(proxy).Mode, ProxySource: proxyAudit(proxy).Source, ProxyDisplay: proxyAudit(proxy).Display,
 		})
 		keyHash := ""
 		for hash, key := range request.snapshot.AccessKeysByHash {

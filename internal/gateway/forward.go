@@ -93,6 +93,7 @@ type UpstreamResult struct {
 	UpstreamProtocol          protocol.Protocol
 	AppliedReasoning          reasoning.Config
 	UpstreamRequestID         string
+	Proxy                     outboundproxy.Effective
 	ExecutionError            *execution.ErrorEvidence
 }
 
