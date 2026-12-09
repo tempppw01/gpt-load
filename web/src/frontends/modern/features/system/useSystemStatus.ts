@@ -17,7 +17,7 @@ import { ApiError, RequestCancelledError } from '@shared/http/errors'
 type CheckState = 'idle' | 'checking' | 'latest' | 'available' | 'failed' | 'authRequired'
 
 function isDevelopmentVersion(value: string): boolean {
-  return /^v?\d+\.\d+\.\d+-dev(?:\.|$)/.test(value)
+  return /^(?:v?\d+\.\d+\.\d+-)?dev(?:[-.]|$)/i.test(value)
 }
 
 function createSystemStatus() {

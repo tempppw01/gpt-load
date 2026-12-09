@@ -19,16 +19,17 @@ const { t } = useI18n()
 const messages = useMessages()
 const { version, versionLoading, checkState, update, checkForUpdate, canCheckUpdate } =
   useSystemStatus()
+const isDevelopmentVersion = (value: string): boolean => /^dev(?:[-.]|$)/i.test(value)
 const fullVersionLabel = computed(() =>
   version.value
-    ? version.value.startsWith('v')
+    ? isDevelopmentVersion(version.value)
+      ? version.value
+      : version.value.startsWith('v')
       ? version.value
       : `v${version.value}`
     : t(versionLoading.value ? 'system.loadingVersion' : 'system.versionUnavailable'),
 )
-const versionLabel = computed(() =>
-  /^v?dev(?:[-.]|$)/i.test(fullVersionLabel.value) ? 'dev' : fullVersionLabel.value,
-)
+const versionLabel = computed(() => fullVersionLabel.value)
 const updateLabel = computed(() =>
   update.value ? t('system.updateAvailable', { version: update.value.version }) : '',
 )
