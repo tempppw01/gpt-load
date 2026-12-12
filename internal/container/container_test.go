@@ -521,6 +521,7 @@ func TestBuildContainerResolvesAllDialects(t *testing.T) {
 		openAIResponses *dialect.OpenAIResponses,
 		openAIImages *dialect.OpenAIImages,
 		openAIEmbeddings *dialect.OpenAIEmbeddings,
+		openAIDecisions *dialect.OpenAIDecisions,
 		rerank *dialect.Rerank,
 		decisions *dialect.Decisions,
 		anthropic *dialect.Anthropic,
@@ -542,6 +543,7 @@ func TestBuildContainerResolvesAllDialects(t *testing.T) {
 			values[protocol.OpenAIResponses] != openAIResponses ||
 			values[protocol.OpenAIImages] != openAIImages ||
 			values[protocol.OpenAIEmbeddings] != openAIEmbeddings ||
+			values[protocol.OpenAIDecisions] != openAIDecisions ||
 			values[protocol.Rerank] != rerank ||
 			values[protocol.Decisions] != decisions ||
 			values[protocol.Anthropic] != anthropic ||
@@ -549,7 +551,7 @@ func TestBuildContainerResolvesAllDialects(t *testing.T) {
 			values[protocol.GeminiEmbeddings] != geminiEmbeddings ||
 			values[protocol.GeminiDecisions] != geminiDecisions ||
 			values[protocol.AudioSpeech] != audioSpeech ||
-			values[protocol.Mistral] != mistral || len(values) != 12 {
+			values[protocol.Mistral] != mistral || len(values) != 13 {
 			t.Fatalf("dialect Set = %#v", values)
 		}
 	})
