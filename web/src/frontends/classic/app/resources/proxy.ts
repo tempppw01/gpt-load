@@ -134,7 +134,11 @@ export function isValidProxyURL(value: string): boolean {
   }
 
   const lowerValue = value.toLowerCase()
-  if (!['http://', 'https://', 'socks5://'].some((scheme) => lowerValue.startsWith(scheme))) {
+  if (
+    !['http://', 'https://', 'socks5://', 'socks5h://'].some((scheme) =>
+      lowerValue.startsWith(scheme),
+    )
+  ) {
     return false
   }
 
@@ -145,7 +149,10 @@ export function isValidProxyURL(value: string): boolean {
     return false
   }
 
-  if (!['http:', 'https:', 'socks5:'].includes(parsed.protocol) || parsed.hostname === '') {
+  if (
+    !['http:', 'https:', 'socks5:', 'socks5h:'].includes(parsed.protocol) ||
+    parsed.hostname === ''
+  ) {
     return false
   }
   const authorityStart = value.indexOf('://') + 3
@@ -155,7 +162,7 @@ export function isValidProxyURL(value: string): boolean {
   if (
     host.endsWith(':') ||
     parsed.port === '0' ||
-    (parsed.protocol === 'socks5:' && parsed.port === '')
+    (['socks5:', 'socks5h:'].includes(parsed.protocol) && parsed.port === '')
   ) {
     return false
   }
