@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -270,6 +271,31 @@ func TestSDKTransportErrorAfterStreamStartIsAlwaysMaybeSent(t *testing.T) {
 	)
 	if result.DispatchState != execution.DispatchMaybeSent || !result.ResponseStarted {
 		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestSDKTransportErrorSummaryIncludesUnderlyingCause(t *testing.T) {
+	status := http.StatusBadGateway
+	typeValue := schemas.ProviderConnectionFailed
+	bifrostError := &schemas.BifrostError{
+		StatusCode: &status,
+		Error: &schemas.ErrorField{
+			Message: "failed to execute HTTP request to provider API",
+			Type:    &typeValue,
+			Error:   &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED},
+		},
+	}
+
+	result := unaryErrorResult(
+		bifrostError,
+		schemas.NewBifrostContext(context.Background(), schemas.NoDeadline),
+		nil,
+	)
+	if result.Error == nil {
+		t.Fatal("expected error evidence")
+	}
+	if got := result.Error.Summary; !strings.Contains(got, "failed to execute HTTP request to provider API: dial tcp") || !strings.Contains(got, "connection refused") {
+		t.Fatalf("summary = %q, want the provider error and its underlying cause", got)
 	}
 }
 

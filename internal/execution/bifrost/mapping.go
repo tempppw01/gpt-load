@@ -691,6 +691,9 @@ func errorEvidence(
 		proxy, _ := bifrostContext.Value(proxyErrorPolicyKey{}).(outboundproxy.Effective)
 		messageValue = outboundproxy.RedactHTTPSProxyError(proxy, messageValue)
 	}
+	if synthetic && bifrostError.Error != nil {
+		messageValue = appendUnderlyingError(messageValue, bifrostError.Error.Error)
+	}
 	status := 0
 	if bifrostError.StatusCode != nil && *bifrostError.StatusCode >= 100 && *bifrostError.StatusCode <= 599 {
 		status = *bifrostError.StatusCode
@@ -816,6 +819,20 @@ func errorMessageSummary(body []byte, fallback string, secrets []string) string 
 		summary = fallback
 	}
 	return truncateErrorEvidenceSummary(summary)
+}
+
+func appendUnderlyingError(message string, cause error) string {
+	if cause == nil {
+		return message
+	}
+	causeMessage := strings.TrimSpace(cause.Error())
+	if causeMessage == "" || strings.Contains(message, causeMessage) {
+		return message
+	}
+	if message == "" {
+		return causeMessage
+	}
+	return message + ": " + causeMessage
 }
 
 func truncateErrorEvidenceSummary(summary string) string {
